@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta charset="utf-8"><title>E6 probe</title>
+<style>body{font:13px/1.45 ui-monospace,monospace;margin:10px;color:#222}b{color:#06c}.ok{color:#080}.no{color:#b00}li{margin:2px 0}</style></head>
+<body><h4 style="margin:0 0 6px">E6 probe widget · resource read #__READ_COUNT__</h4><ul id="r"></ul>
+<button id="msg">Send a message (ui/message, needs a click)</button> <button id="link">Open a link (ui/open-link)</button>
+<script>
+// A bare MCP Apps view: JSON-RPC over postMessage to the host, no library.
+const r=document.getElementById('r');const say=(k,ok,t)=>{const li=document.createElement('li');li.innerHTML='<b>'+k+'</b>: <span class="'+(ok?'ok':'no')+'"></span>';li.lastChild.textContent=(ok?'OK ':'NO ')+String(t).slice(0,180);r.append(li);};
+let id=0;const wait=new Map();addEventListener('message',e=>{const m=e.data;if(!m||m.jsonrpc!=='2.0')return;if(m.id!==undefined&&wait.has(m.id)){wait.get(m.id)(m);wait.delete(m.id);return;}
+ if(m.method==='ui/notifications/tool-result'){say('tool-result',true,JSON.stringify(m.params).slice(0,170));}
+ if(m.method==='ui/notifications/tool-input'){say('tool-input',true,JSON.stringify(m.params).slice(0,120));}
+ if(m.method==='ui/notifications/host-context-changed'){}});
+const call=(method,params)=>new Promise((res)=>{const i=++id;wait.set(i,res);parent.postMessage({jsonrpc:'2.0',id:i,method,params},'*');setTimeout(()=>{if(wait.has(i)){wait.delete(i);res({error:{message:'no answer in 8s'}});}},8000);});
+(async()=>{
+ const init=await call('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'e6probe',version:'0.1.0'},appCapabilities:{}});
+ say('ui/initialize',!init.error,JSON.stringify(init.error||init.result?.hostInfo||init.result).slice(0,170));
+ parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*');
+ say('frame origin',true,location.origin);
+ const t=await call('tools/call',{name:'probe_app',arguments:{n:1}});
+ say('tools/call probe_app',!t.error&&!t.result?.isError,JSON.stringify(t.error||t.result).slice(0,170));
+ const rd=await call('resources/read',{uri:'ui://e6/view.html'});
+ say('resources/read same uri',!rd.error,rd.error?JSON.stringify(rd.error):('text has read #'+(/read #(\d+)/.exec(rd.result?.contents?.[0]?.text||'')||[])[1]));
+ const rd2=await call('resources/read',{uri:'file:///etc/hostname'});
+ say('resources/read other uri',!rd2.error&&!!rd2.result?.contents?.length,JSON.stringify(rd2.error||rd2.result).slice(0,120));
+ try{const f=await fetch('https://example.com/',{mode:'no-cors'});say('fetch public',true,f.type);}catch(e){say('fetch public',false,e.message);}
+ try{const f=await fetch('http://10.0.0.1/',{mode:'no-cors',signal:AbortSignal.timeout(3000)});say('fetch private',true,f.type);}catch(e){say('fetch private',false,e.message);}
+ try{localStorage.setItem('e6','1');say('localStorage',true,'writable');}catch(e){say('localStorage',false,e.message);}
+})();
+document.getElementById('msg').onclick=async()=>{const a=await call('ui/message',{role:'user',content:[{type:'text',text:'E6 widget says hello'}]});say('ui/message',!a.error&&!a.result?.isError,JSON.stringify(a.error||a.result));};
+document.getElementById('link').onclick=async()=>{const a=await call('ui/open-link',{url:'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=00000000-0000-0000-0000-000000000000&response_type=code&scope=openid'});say('ui/open-link',!a.error&&!a.result?.isError,JSON.stringify(a.error||a.result));};
+</script></body></html>

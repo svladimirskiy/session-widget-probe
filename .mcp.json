@@ -1,0 +1,1 @@
+{"mcpServers":{"e6probe":{"type":"stdio","command":"python3","args":["e6probe.py"]}}}
